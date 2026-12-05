@@ -26,7 +26,7 @@ const H_KW=[['Stock & supplier',['supplier','stock','alibaba','order','bags']],[
 const HOLDIIT_WORDS=['holdiit','bag','bags','supplier'];
 const S_CATS=['Gold','Cash savings','Other savings'];
 const SAVE_WORDS=['gold','ounce','ounces','oz','savings','saving','save','lingot'];
-const APPV=44;
+const APPV=45;
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 /* ---------- state ---------- */
@@ -453,11 +453,12 @@ function editEntry(id){
    '<label>In / out<select id="eT"><option value="out"'+(e.t==='out'?' selected':'')+'>Out</option><option value="in"'+(e.t==='in'?' selected':'')+'>In</option></select></label>'+
    '<label>Wallet<select id="eW"><option value="E"'+((e.w||'E')==='E'?' selected':'')+'>eddytings</option><option value="S"'+(e.w==='S'?' selected':'')+'>Savings</option></select></label>'+
    '<label class="full">Category<select id="eC">'+catOptions(e.w||'E',e.t,e.c)+'</select></label>'+
-   '<label class="full">Project<select id="eP">'+projOptions(e.p,true)+'</select></label>'+
+   '<label class="full">Project<select id="eP">'+projOptions(e.p,true)+'</select></label>'+(e.p&&findProject(e.p)?'<button type="button" class="btn full" id="eRenJob" style="grid-column:1/-1">Rename job “'+esc(e.p)+'”</button>':'')+
    '<label class="full">Gold ounces (savings only)<input id="eQ" type="number" step="0.01" inputmode="decimal" value="'+(e.q??'')+'"></label></div>'+
    '<div class="row between" style="margin-top:16px"><button class="btn" id="eDel" style="color:var(--bad)">Delete</button><button class="btn primary" id="eSave">Save</button></div>');
   const refresh=()=>{$('#eC').innerHTML=catOptions($('#eW').value,$('#eT').value,$('#eC').value)};
   $('#eT').onchange=refresh;$('#eW').onchange=refresh;
+  const rj=$('#eRenJob');if(rj)rj.onclick=()=>editProject(e.p,true);
   $('#eDel').onclick=()=>{if($('#eDel').dataset.sure){removeEntry(id);closeSheet();render();toast('Deleted')}else{$('#eDel').dataset.sure=1;$('#eDel').textContent='Tap again to delete'}};
   $('#eSave').onclick=()=>{const n={...e,a:+$('#eA').value||0,d:$('#eD').value||e.d,t:$('#eT').value,w:$('#eW').value,c:$('#eC').value,p:$('#eW').value==='E'?$('#eP').value:'',n:$('#eN').value.trim()};const qv=$('#eQ').value;if(n.w==='S'&&qv!=='')n.q=+qv;else delete n.q;
     if(!n.p)delete n.p;removeEntry(id);addEntry(n);learn(n);closeSheet();render();toast('Saved')};
@@ -470,15 +471,16 @@ function newProjectSheet(after){
     if(findProject(n)){toast('A job with that name already exists');return}
     S.projects.push({name:n,date:$('#jD').value||today(),budget:$('#jB').value===''?null:+$('#jB').value,due:null,w:'E',ca:new Date().toISOString()});persist('meta/projects');closeSheet();if(after)after(n);else render();toast('Job added')};
 }
-function editProject(name){
+function editProject(name,focusName){
   const p=findProject(name);if(!p)return;const s=projStats(p);
-  openSheet('<div class="row between"><h3>'+esc(p.name)+'</h3><button class="x" id="sx" aria-label="Close">×</button></div>'+
+  openSheet('<div class="row between"><h3 id="pTitle" style="cursor:pointer">'+esc(p.name)+' <span class="muted small">✎ rename</span></h3><button class="x" id="sx" aria-label="Close">×</button></div>'+
   '<div class="grid3" style="margin:12px 0">'+tile('Received',money(s.rec))+tile('Costs',money(s.cost))+tile('Net profit',money(s.profit),'',s.profit<0?'neg':'pos')+'</div>'+
   (p.ca?'<div class="hint" style="margin-top:-4px;margin-bottom:10px">Added '+stamp(p.ca)+'</div>':'')+
   '<div class="form"><label class="full">Name<input id="pN" type="text" value="'+esc(p.name)+'"></label><label>Shoot date<input id="pD" type="date" value="'+(p.date||'')+'"></label><label>Budget ($)<input id="pB" type="number" inputmode="decimal" value="'+(p.budget??'')+'"></label>'+
   '</div>'+
   '<h2>Money for this job</h2><div class="list">'+(allEntries().filter(e=>lc(e.p)===lc(p.name)).sort((a,b)=>a.d<b.d?-1:1).map(e=>'<div class="it" style="cursor:default"><div class="t">'+esc(nm(e))+' <span class="muted small">'+fmtD(e.d)+'</span></div><div class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'&&e.a>0?'+':'')+money(e.a)+'<button type="button" class="pen" data-pen="'+e.i+'" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'+'</div><div class="m">'+esc(e.c)+'</div></div>').join('')||'<div class="empty">No money tagged yet.</div>')+'</div>'+
   '<div class="row between" style="margin-top:16px"><button class="btn" id="pDel" style="color:var(--bad)">Delete job</button><button class="btn primary" id="pSave">Save</button></div>');
+  const fn=()=>{const i=$('#pN');i.focus();i.select()};$('#pTitle').onclick=fn;if(focusName)setTimeout(fn,60);
   $('#pSave').onclick=()=>{const nn=$('#pN').value.trim();if(!nn){$('#pN').focus();return}
     if(nn!==p.name){if(lc(nn)!==lc(p.name)&&findProject(nn)){toast('A job with that name already exists');return}renameProject(p,nn)}
     p.date=$('#pD').value||p.date;p.budget=$('#pB').value===''?null:+$('#pB').value;persist('meta/projects');closeSheet();render();toast('Saved')};
