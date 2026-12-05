@@ -26,7 +26,7 @@ const H_KW=[['Stock & supplier',['supplier','stock','alibaba','order','bags']],[
 const HOLDIIT_WORDS=['holdiit','bag','bags','supplier'];
 const S_CATS=['Gold','Cash savings','Other savings'];
 const SAVE_WORDS=['gold','ounce','ounces','oz','savings','saving','save','lingot'];
-const APPV=43;
+const APPV=44;
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 /* ---------- state ---------- */
@@ -37,6 +37,12 @@ S.ym=today().slice(0,7);
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=(v,sign)=>{const n=Math.round(v||0);const s=(n<0?'−':(sign&&n>0?'+':''))+'$'+Math.abs(n).toLocaleString('en-US');return s};
+const MS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// "3 Feb 2026" from a YYYY-MM-DD date
+const fmtD=d=>{if(!d)return '';const [y,m,dd]=String(d).slice(0,10).split('-').map(Number);return dd+' '+MS[m-1]+' '+y};
+// "3 Feb 2026 · 2:35 PM" – when something was added to the app (this device's time)
+const stamp=iso=>{if(!iso)return '';const x=new Date(iso);if(isNaN(x))return '';let h=x.getHours();const ap=h<12?'AM':'PM';h=h%12||12;
+  return x.getDate()+' '+MS[x.getMonth()]+' '+x.getFullYear()+' · '+h+':'+String(x.getMinutes()).padStart(2,'0')+' '+ap};
 const rid=()=>Math.random().toString(36).slice(2,10);
 const lc=s=>String(s||'').toLowerCase();
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),2200)}
@@ -51,6 +57,7 @@ function lsKey(){return 'fin-store-'+(session?session.user.id:'local')}
 function cacheSave(){try{localStorage.setItem(lsKey(),JSON.stringify({entries:S.entries,projMap:S.projMap,rules:S.rules,settings:S.settings,out:S.out,lastE:S.lastE,lastP:S.lastP}))}catch(e){toast('This device is out of space – download a backup')}}
 function cacheLoad(){try{const c=JSON.parse(localStorage.getItem(lsKey())||'null');S.entries={};S.projMap={};S.out={e:{},p:{},s:false};S.lastE=S.lastP=null;S.rules={};
   if(c){S.entries=c.entries||{};S.projMap=c.projMap||{};S.rules=c.rules||{};S.settings=Object.assign({aed:3.6725,lbp:89500},c.settings||{});S.out=c.out||{e:{},p:{},s:false};S.lastE=c.lastE||null;S.lastP=c.lastP||null}
+  if(Object.values(S.projMap).some(p=>!p.ca))S.lastP=null;
   rebuild();S.loaded=true}catch(e){}}
 function rebuild(){
   S.months={};const list=Object.values(S.entries).filter(e=>!e.deleted).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:((a.ca||'')<(b.ca||'')?-1:1));
@@ -79,7 +86,7 @@ let syncTimer=null;function queueSync(){clearTimeout(syncTimer);syncTimer=setTim
 const toRowE=e=>({id:e.i,d:e.d,t:e.t,c:e.c,n:e.n||null,a:e.a,p:e.p||null,w:e.w||'E',q:e.q??null,deleted:!!e.deleted});
 const fromRowE=r=>{const e={i:r.id,d:r.d,t:r.t,c:r.c,n:r.n||'',a:+r.a,w:r.w||'E',ca:r.created_at,deleted:r.deleted};if(r.p)e.p=r.p;if(r.q!==null&&r.q!==undefined)e.q=+r.q;return e};
 const toRowP=p=>({id:p.id,name:p.name,date:p.date||null,budget:p.budget===''||p.budget===undefined?null:p.budget,due:p.due||null,w:p.w||'E',notes:p.notes||null,deleted:!!p.deleted});
-const fromRowP=r=>({id:r.id,name:r.name,date:r.date,budget:r.budget===null?null:+r.budget,due:r.due,w:r.w||'E',notes:r.notes||'',deleted:r.deleted});
+const fromRowP=r=>({id:r.id,ca:r.created_at,name:r.name,date:r.date,budget:r.budget===null?null:+r.budget,due:r.due,w:r.w||'E',notes:r.notes||'',deleted:r.deleted});
 async function sync(){
   if(!sb||!session||!navigator.onLine)return setSync();
   if(syncing){syncAgain=true;return}
@@ -146,7 +153,7 @@ function monthSummary(ym,w){
   return {rec,job,exp,spent,cash:rec-spent,revenue,paid,unpaid:revenue-paid,profit:(w==='E'?paid:rec)-spent,jobs,byCat,es};
 }
 function totalOwed(){let t=0;for(const p of S.projects){const s=projStats(p);t+=s.owed}return t}
-function ensureProject(name,date,w){if(!name)return;if(!findProject(name)){S.projects.push({name,date:date||today(),budget:null,due:null,w:w||'E'});persist('meta/projects')}}
+function ensureProject(name,date,w){if(!name)return;if(!findProject(name)){S.projects.push({name,date:date||today(),budget:null,due:null,w:w||'E',ca:new Date().toISOString()});persist('meta/projects')}}
 
 /* ---------- the reader: turns "25 4g" into an entry ---------- */
 function normKey(s){return lc(s).replace(/[✓◦•\-+$]/g,' ').replace(/\d+([.,]\d+)?/g,' ').replace(/\b(usd|aed|dhs?|lbp|ll|dollars?)\b/g,' ').replace(/\s+/g,' ').trim().slice(0,40)}
@@ -239,12 +246,12 @@ const nm=e=>(e.n&&e.n!=='no description')?e.n:e.c;
 function entryRow(e){
   const h=(e.w||'E')==='H';
   return '<div class="sw"><button class="swdel" data-swdel="'+e.i+'">Delete</button><div class="it" data-edit="'+e.i+'"><div class="t">'+esc(nm(e))+'</div>'+(e.w==='S'?'<div class="amt'+(e.t==='out'?' in':'')+'">'+(e.t==='out'?'+':'−')+money(e.a)+'</div>':'<div class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'&&e.a>0?'+':'')+money(e.a)+'</div>')+''+
-  '<div class="m">'+(h?'<span class="pill h">Holdiit</span>':'')+(e.w==='S'?'<span class="pill s">Savings'+(e.q?' · '+e.q+' oz':'')+'</span>':'')+(nm(e)===e.c?'':'<span>'+esc(e.c)+'</span>')+(e.p?'<span>· '+esc(e.p)+'</span>':'')+'</div></div></div>';
+  '<div class="m">'+(h?'<span class="pill h">Holdiit</span>':'')+(e.w==='S'?'<span class="pill s">Savings'+(e.q?' · '+e.q+' oz':'')+'</span>':'')+(nm(e)===e.c?'':'<span>'+esc(e.c)+'</span>')+(e.p?'<span>· '+esc(e.p)+'</span>':'')+(e.ca?'<span>· '+stamp(e.ca)+'</span>':'')+'</div></div></div>';
 }
 function groupedList(es){
   if(!es.length)return '<div class="empty">Nothing here yet.</div>';
   let h='',last='';
-  for(const e of es){if(e.d!==last){last=e.d;const dt=new Date(e.d+'T12:00');h+='<div class="day">'+dt.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+'</div>'}h+=entryRow(e)}
+  for(const e of es){if(e.d!==last){last=e.d;const dt=new Date(e.d+'T12:00');h+='<div class="day">'+dt.toLocaleDateString('en-GB',{weekday:'short'})+' '+fmtD(e.d)+'</div>'}h+=entryRow(e)}
   return '<div class="list">'+h+'</div>';
 }
 function jobPv(e,i){return '<div class="pv jpv" data-i="'+i+'" style="border-color:var(--accent)"><div class="src">'+esc(e.raw)+'</div>'+
@@ -271,9 +278,9 @@ function bars(byCat,w){
 function jobCard(p){
   const s=projStats(p);const noPrice=!s.hasB&&s.rec<=0;const unpaid=s.owed>0||noPrice;
   return '<div class="job'+(unpaid?' unpaid':'')+'" data-proj="'+esc(p.name)+'"><div class="nm">'+esc(p.name)+'</div><div class="amt'+(s.profit<0?'':'')+'" style="color:'+(s.profit<0?'var(--bad)':'var(--ink)')+'">'+money(s.profit)+'</div>'+
-  '<div class="meta"><span>'+new Date(p.date+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'</span>'+
+  '<div class="meta"><span>'+fmtD(p.date)+'</span>'+
   '<span>Budget <b>'+(s.hasB?money(p.budget):'—')+'</b></span><span>Cost <b>'+money(s.cost)+'</b></span><span>Received <b>'+money(s.rec)+'</b></span>'+
-  (noPrice?'<span class="pill late">Owes you · price not set</span>':unpaid?'<span class="pill late">Not fully paid · owes '+money(s.owed)+'</span>':(s.hasB&&s.rec>0?'<span class="pill in">Paid</span>':''))+
+  (noPrice?'<span class="pill late">Owes you · price not set</span>':unpaid?'<span class="pill late">Not fully paid · owes '+money(s.owed)+'</span>':(s.hasB&&s.rec>0?'<span class="pill in">Paid</span>':''))+(p.ca?'<span class="added">Added '+stamp(p.ca)+'</span>':'')+
   '</div></div>';
 }
 function pageHead(t,lead,right){return '<div class="phead"><div><h1>'+t+'</h1>'+(lead?'<p class="lead">'+lead+'</p>':'')+'</div>'+(right||'')+'</div>'}
@@ -397,7 +404,7 @@ function readTyped(r){
 function chipFor(r){
   if(!r.t.trim())return {h:''};
   const x=readTyped(r);if(!x)return {h:''};
-  const dt=x.d!==(S.baseDate||today())?' · '+new Date(x.d+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
+  const dt=x.d!==(S.baseDate||today())?' · '+fmtD(x.d):'';
   if(x.kind==='job')return {h:'<b>'+(x.exists?'Job budget':'New job')+'</b> · '+esc(x.name||'?')+(x.a!==null?' · '+money(x.a):'')+dt};
   if(!x.a)return {h:'Add an amount',warn:true};
   const w=x.w==='H'?'<span class="pill h">Holdiit</span> ':x.w==='S'?'<span class="pill s">Savings'+(x.q?' · '+(x.qAuto?'≈ ':'')+x.q+' oz':'')+'</span> ':'';
@@ -407,7 +414,7 @@ function chipFor(r){
 function refreshChips(){document.querySelectorAll('.ckc[data-chip]').forEach(el=>{const r=S.rows[+el.dataset.chip];if(!r)return;const ch=chipFor(r);el.innerHTML=ch.h;el.classList.toggle('warn',!!ch.warn)})}
 function commitRow(r){
   if(!r.t.trim())return null;const x=readTyped(r);if(!x)return null;
-  if(x.kind==='job'){if(!x.name)return null;const ex=findProject(x.name);if(ex){if(x.a!==null)ex.budget=x.a}else S.projects.push({name:x.name,date:x.d,budget:x.a,due:null,w:'E'});persist('meta/projects');return 'job '+x.name}
+  if(x.kind==='job'){if(!x.name)return null;const ex=findProject(x.name);if(ex){if(x.a!==null)ex.budget=x.a}else S.projects.push({name:x.name,date:x.d,budget:x.a,due:null,w:'E',ca:new Date().toISOString()});persist('meta/projects');return 'job '+x.name}
   if(!x.a)return null;
   const n={i:uuid(),d:x.d,t:x.t,c:x.c,n:x.n,a:Math.round(x.a*100)/100,w:x.w};if(x.w==='S'&&x.c==='Gold'&&x.q)n.q=x.q;if(x.w==='E'&&x.p){n.p=x.p;ensureProject(x.p,x.d,'E')}
   addEntry(n);return (n.t==='in'?'+':'')+money(n.a)+' '+n.c;
@@ -440,18 +447,19 @@ function openSheet(html){$('#sheetPanel').innerHTML=html;$('#sheet').hidden=fals
 function closeSheet(){$('#sheet').hidden=true;$('#sheetPanel').innerHTML=''}
 function editEntry(id){
   const e=allEntries().find(x=>x.i===id);if(!e)return;S.editing={...e};
-  openSheet('<div class="row between"><h3>Edit entry</h3><button class="x" id="sx" aria-label="Close">×</button></div><div class="form" style="margin-top:12px">'+
+  openSheet('<div class="row between"><h3>Edit entry</h3><button class="x" id="sx" aria-label="Close">×</button></div>'+(e.ca?'<div class="hint" style="margin-top:4px">Added '+stamp(e.ca)+'</div>':'')+'<div class="form" style="margin-top:12px">'+
+   '<label class="full">Name<input id="eN" type="text" placeholder="'+esc(e.c)+'" value="'+esc(e.n==='no description'?'':e.n)+'"></label>'+
    '<label>Amount ($)<input id="eA" type="number" step="0.01" inputmode="decimal" value="'+e.a+'"></label><label>Date<input id="eD" type="date" value="'+e.d+'"></label>'+
    '<label>In / out<select id="eT"><option value="out"'+(e.t==='out'?' selected':'')+'>Out</option><option value="in"'+(e.t==='in'?' selected':'')+'>In</option></select></label>'+
    '<label>Wallet<select id="eW"><option value="E"'+((e.w||'E')==='E'?' selected':'')+'>eddytings</option><option value="S"'+(e.w==='S'?' selected':'')+'>Savings</option></select></label>'+
    '<label class="full">Category<select id="eC">'+catOptions(e.w||'E',e.t,e.c)+'</select></label>'+
    '<label class="full">Project<select id="eP">'+projOptions(e.p,true)+'</select></label>'+
-   '<label class="full">Description<input id="eN" type="text" value="'+esc(e.n==='no description'?'':e.n)+'"></label><label class="full">Gold ounces (savings only)<input id="eQ" type="number" step="0.01" inputmode="decimal" value="'+(e.q??'')+'"></label></div>'+
+   '<label class="full">Gold ounces (savings only)<input id="eQ" type="number" step="0.01" inputmode="decimal" value="'+(e.q??'')+'"></label></div>'+
    '<div class="row between" style="margin-top:16px"><button class="btn" id="eDel" style="color:var(--bad)">Delete</button><button class="btn primary" id="eSave">Save</button></div>');
   const refresh=()=>{$('#eC').innerHTML=catOptions($('#eW').value,$('#eT').value,$('#eC').value)};
   $('#eT').onchange=refresh;$('#eW').onchange=refresh;
   $('#eDel').onclick=()=>{if($('#eDel').dataset.sure){removeEntry(id);closeSheet();render();toast('Deleted')}else{$('#eDel').dataset.sure=1;$('#eDel').textContent='Tap again to delete'}};
-  $('#eSave').onclick=()=>{const n={...e,a:+$('#eA').value||0,d:$('#eD').value||e.d,t:$('#eT').value,w:$('#eW').value,c:$('#eC').value,p:$('#eW').value==='E'?$('#eP').value:'',n:$('#eN').value};const qv=$('#eQ').value;if(n.w==='S'&&qv!=='')n.q=+qv;else delete n.q;
+  $('#eSave').onclick=()=>{const n={...e,a:+$('#eA').value||0,d:$('#eD').value||e.d,t:$('#eT').value,w:$('#eW').value,c:$('#eC').value,p:$('#eW').value==='E'?$('#eP').value:'',n:$('#eN').value.trim()};const qv=$('#eQ').value;if(n.w==='S'&&qv!=='')n.q=+qv;else delete n.q;
     if(!n.p)delete n.p;removeEntry(id);addEntry(n);learn(n);closeSheet();render();toast('Saved')};
 }
 function newProjectSheet(after){
@@ -460,19 +468,27 @@ function newProjectSheet(after){
   '</div><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn primary" id="jSave">Add job</button></div>');
   $('#jSave').onclick=()=>{const n=$('#jN').value.trim();if(!n){$('#jN').focus();return}
     if(findProject(n)){toast('A job with that name already exists');return}
-    S.projects.push({name:n,date:$('#jD').value||today(),budget:$('#jB').value===''?null:+$('#jB').value,due:null,w:'E'});persist('meta/projects');closeSheet();if(after)after(n);else render();toast('Job added')};
+    S.projects.push({name:n,date:$('#jD').value||today(),budget:$('#jB').value===''?null:+$('#jB').value,due:null,w:'E',ca:new Date().toISOString()});persist('meta/projects');closeSheet();if(after)after(n);else render();toast('Job added')};
 }
 function editProject(name){
   const p=findProject(name);if(!p)return;const s=projStats(p);
   openSheet('<div class="row between"><h3>'+esc(p.name)+'</h3><button class="x" id="sx" aria-label="Close">×</button></div>'+
   '<div class="grid3" style="margin:12px 0">'+tile('Received',money(s.rec))+tile('Costs',money(s.cost))+tile('Net profit',money(s.profit),'',s.profit<0?'neg':'pos')+'</div>'+
-  '<div class="form"><label>Shoot date<input id="pD" type="date" value="'+(p.date||'')+'"></label><label>Budget ($)<input id="pB" type="number" inputmode="decimal" value="'+(p.budget??'')+'"></label>'+
+  (p.ca?'<div class="hint" style="margin-top:-4px;margin-bottom:10px">Added '+stamp(p.ca)+'</div>':'')+
+  '<div class="form"><label class="full">Name<input id="pN" type="text" value="'+esc(p.name)+'"></label><label>Shoot date<input id="pD" type="date" value="'+(p.date||'')+'"></label><label>Budget ($)<input id="pB" type="number" inputmode="decimal" value="'+(p.budget??'')+'"></label>'+
   '</div>'+
-  '<h2>Money for this job</h2><div class="list">'+(allEntries().filter(e=>lc(e.p)===lc(p.name)).sort((a,b)=>a.d<b.d?-1:1).map(e=>'<div class="it" style="cursor:default"><div class="t">'+esc(nm(e))+' <span class="muted small">'+e.d.slice(5)+'</span></div><div class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'&&e.a>0?'+':'')+money(e.a)+'<button type="button" class="pen" data-pen="'+e.i+'" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'+'</div><div class="m">'+esc(e.c)+'</div></div>').join('')||'<div class="empty">No money tagged yet.</div>')+'</div>'+
+  '<h2>Money for this job</h2><div class="list">'+(allEntries().filter(e=>lc(e.p)===lc(p.name)).sort((a,b)=>a.d<b.d?-1:1).map(e=>'<div class="it" style="cursor:default"><div class="t">'+esc(nm(e))+' <span class="muted small">'+fmtD(e.d)+'</span></div><div class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'&&e.a>0?'+':'')+money(e.a)+'<button type="button" class="pen" data-pen="'+e.i+'" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'+'</div><div class="m">'+esc(e.c)+'</div></div>').join('')||'<div class="empty">No money tagged yet.</div>')+'</div>'+
   '<div class="row between" style="margin-top:16px"><button class="btn" id="pDel" style="color:var(--bad)">Delete job</button><button class="btn primary" id="pSave">Save</button></div>');
-  $('#pSave').onclick=()=>{p.date=$('#pD').value||p.date;p.budget=$('#pB').value===''?null:+$('#pB').value;persist('meta/projects');closeSheet();render();toast('Saved')};
+  $('#pSave').onclick=()=>{const nn=$('#pN').value.trim();if(!nn){$('#pN').focus();return}
+    if(nn!==p.name){if(lc(nn)!==lc(p.name)&&findProject(nn)){toast('A job with that name already exists');return}renameProject(p,nn)}
+    p.date=$('#pD').value||p.date;p.budget=$('#pB').value===''?null:+$('#pB').value;persist('meta/projects');closeSheet();render();toast('Saved')};
   $('#pDel').onclick=()=>{if($('#pDel').dataset.sure){S.projects=S.projects.filter(x=>x!==p);persist('meta/projects');closeSheet();render();toast('Job deleted – its entries stay')}else{$('#pDel').dataset.sure=1;$('#pDel').textContent='Tap again to delete'}};
 }
+// Rename a job everywhere: the job itself, every entry tagged with it, and what the app learned.
+function renameProject(p,nn){const old=lc(p.name);
+  for(const e of Object.values(S.entries)){if(e.p&&lc(e.p)===old){e.p=nn;S.out.e[e.i]=1}}
+  let r=false;for(const k in S.rules){if(S.rules[k].p&&lc(S.rules[k].p)===old){S.rules[k].p=nn;r=true}}
+  p.name=nn;if(r)S.out.s=true}
 function bindSheet(){const x=$('#sx');if(x)x.onclick=closeSheet}
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
@@ -672,7 +688,7 @@ function setKind(k){S.kind=k;try{localStorage.setItem('em-kind',k)}catch(e){}
   document.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.kind===k))}
 
 /* layout fixes applied from here too, so they show even if the page itself is cached */
-(function(){const st=document.createElement('style');st.textContent='.ckt,.ckt:focus,.ckt:focus-visible{outline:none!important;box-shadow:none!important}.ckc{margin-top:6px!important;padding-bottom:12px!important;font-size:13px}.eq{margin-top:10px;display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}.eq>div{display:flex;flex-direction:column;gap:2px;min-width:0}.eq .l{font-size:12px;color:var(--muted);line-height:1.2}.eq .v{font:700 17px var(--f-num);color:var(--ink)}.eq>b{font-size:20px;color:var(--muted);font-weight:600}.eq .tot .v{color:var(--bad)}.mpick{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}.mpick span{font-size:.6em;color:var(--muted);vertical-align:middle}.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.mgrid button{padding:16px 0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}.mgrid button.now{border-color:var(--accent)}.mgrid button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.bars .b[data-cat]{cursor:pointer;border-radius:8px}.bars .b[data-cat]:active{background:var(--bg)}.chev{font-style:normal;color:var(--muted)}.cseg{margin-top:12px;display:flex}.cseg button{flex:1;border:0;background:none;color:var(--muted);padding:8px;border-radius:999px;font-weight:600;cursor:pointer}.cseg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}h4.ch{margin:18px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.tile,.eq>div{cursor:pointer}.jsearch{width:100%;margin:14px 0 4px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}.holdcard{width:100%;margin-top:10px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-align:left;font:inherit}.holdcard .hl{font-weight:800}.holdcard .hm{font-size:13px;color:var(--muted)}.holdcard .hv{font:700 16px var(--f-num)}.holdcard .hv.neg{color:var(--bad)}.holdcard .hv.pos{color:var(--good,#4ade80)}.pen{margin-left:8px;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--muted);display:inline-grid;place-items:center;vertical-align:middle;cursor:pointer;padding:0}.pen svg{width:15px;height:15px}h2.wait{background:#6e0f24!important;color:#fff!important;font-weight:800;letter-spacing:.08em;box-shadow:0 0 0 1px #8f1a33}';document.head.appendChild(st)})();
+(function(){const st=document.createElement('style');st.textContent='.ckt,.ckt:focus,.ckt:focus-visible{outline:none!important;box-shadow:none!important}.ckc{margin-top:6px!important;padding-bottom:12px!important;font-size:13px}.eq{margin-top:10px;display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}.eq>div{display:flex;flex-direction:column;gap:2px;min-width:0}.eq .l{font-size:12px;color:var(--muted);line-height:1.2}.eq .v{font:700 17px var(--f-num);color:var(--ink)}.eq>b{font-size:20px;color:var(--muted);font-weight:600}.eq .tot .v{color:var(--bad)}.mpick{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0}.mpick span{font-size:.6em;color:var(--muted);vertical-align:middle}.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}.mgrid button{padding:16px 0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px;font-weight:600;cursor:pointer}.mgrid button.now{border-color:var(--accent)}.mgrid button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.bars .b[data-cat]{cursor:pointer;border-radius:8px}.bars .b[data-cat]:active{background:var(--bg)}.chev{font-style:normal;color:var(--muted)}.cseg{margin-top:12px;display:flex}.cseg button{flex:1;border:0;background:none;color:var(--muted);padding:8px;border-radius:999px;font-weight:600;cursor:pointer}.cseg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}h4.ch{margin:18px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.tile,.eq>div{cursor:pointer}.jsearch{width:100%;margin:14px 0 4px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}.holdcard{width:100%;margin-top:10px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-align:left;font:inherit}.holdcard .hl{font-weight:800}.holdcard .hm{font-size:13px;color:var(--muted)}.holdcard .hv{font:700 16px var(--f-num)}.holdcard .hv.neg{color:var(--bad)}.holdcard .hv.pos{color:var(--good,#4ade80)}.job .meta .added{flex-basis:100%;font-size:12px;color:var(--muted)}.pen{margin-left:8px;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--muted);display:inline-grid;place-items:center;vertical-align:middle;cursor:pointer;padding:0}.pen svg{width:15px;height:15px}h2.wait{background:#6e0f24!important;color:#fff!important;font-weight:800;letter-spacing:.08em;box-shadow:0 0 0 1px #8f1a33}';document.head.appendChild(st)})();
 
 function monthPicker(y){
   const cur=S.ym,now=today().slice(0,7);
@@ -700,7 +716,7 @@ function catSheet(cat,scope){
     '<div class="tile big" style="margin-top:12px"><span class="l">'+(isIn?'Received':'Spent')+' · '+label+'</span><span class="v">'+money(tot)+'</span><span class="s">'+es.length+' entr'+(es.length===1?'y':'ies')+(scope==='year'&&es.length?' · avg '+money(tot/(scope==='month'?1:Math.max(1,new Set(es.map(e=>e.d.slice(0,7))).size)))+' per month':'')+'</span></div>'+
     (top.length?'<h4 class="ch">Where it goes</h4><div class="bars">'+top.slice(0,15).map(([k,v])=>'<div class="b"><span>'+esc(k)+'</span><div class="track"><div class="fill" style="width:'+Math.max(2,v/mx*100)+'%"></div></div><span class="amt">'+money(v)+'</span></div>').join('')+'</div>':'<div class="empty">Nothing here for this period.</div>')+
     months+
-    (es.length?'<h4 class="ch">All entries</h4><div class="list">'+es.slice(0,150).map(e=>'<div class="it" style="cursor:default"><div class="t">'+esc(nm(e))+' <span class="muted small">'+new Date(e.d+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})+(scope==='all'?' '+e.d.slice(2,4):'')+(e.p?' · '+esc(e.p):'')+'</span></div><div class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'&&e.a>0?'+':'')+money(e.a)+'<button type="button" class="pen" data-pen="'+e.i+'" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'+'</div></div>').join('')+'</div>':''));
+    (es.length?'<h4 class="ch">All entries</h4><div class="list">'+es.slice(0,150).map(e=>'<div class="it" style="cursor:default"><div class="t">'+esc(nm(e))+' <span class="muted small">'+fmtD(e.d)+(e.p?' · '+esc(e.p):'')+'</span></div><div class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'&&e.a>0?'+':'')+money(e.a)+'<button type="button" class="pen" data-pen="'+e.i+'" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'+'</div></div>').join('')+'</div>':''));
   document.querySelectorAll('[data-cs]').forEach(b=>b.onclick=()=>catSheet(cat,b.dataset.cs));
 }
 document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('.bars .b[data-cat]');if(b)catSheet(b.dataset.cat,S.view==='year'?'year':'month')});
@@ -710,7 +726,7 @@ function detailSheet(title,total,rows,note){
   openSheet('<div class="row between"><h3>'+esc(title)+'</h3><button class="x" id="sx" aria-label="Close">×</button></div>'+
     '<div class="tile big" style="margin-top:12px"><span class="l">'+esc(MONTHS[+S.ym.slice(5)-1]+' '+S.ym.slice(0,4))+'</span><span class="v">'+total+'</span>'+(note?'<span class="s">'+note+'</span>':'')+'</div>'+
     (rows.length?'<div class="list" style="margin-top:12px">'+rows.join('')+'</div>':'<div class="empty">Nothing this month.</div>'))}
-const dshort=d=>new Date(d+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+const dshort=fmtD;
 const eRow=e=>'<div class="it" style="cursor:default"><div class="t">'+esc(nm(e))+' <span class="muted small">'+dshort(e.d)+(e.p?' · '+esc(e.p):'')+(nm(e)!==e.c?' · '+esc(e.c):'')+'</span></div><div class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'&&e.a>0?'+':'')+money(e.a)+'<button type="button" class="pen" data-pen="'+e.i+'" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'+'</div></div>';
 function jRow(p){const s=projStats(p);return '<div class="it" style="cursor:default"><div class="t">'+esc(p.name)+' <span class="muted small">'+dshort(p.date)+' · '+(s.hasB?'budget '+money(p.budget):'no price yet')+' · received '+money(s.rec)+(s.owed>0?' · owes '+money(s.owed):'')+'</span></div><div class="amt">'+money(s.value)+'</div></div>'}
 function openMonthDetail(label){
