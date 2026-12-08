@@ -26,7 +26,7 @@ const H_KW=[['Stock & supplier',['supplier','stock','alibaba','order','bags']],[
 const HOLDIIT_WORDS=['holdiit','bag','bags','supplier'];
 const S_CATS=['Gold','Cash savings','Other savings'];
 const SAVE_WORDS=['gold','ounce','ounces','oz','savings','saving','save','lingot'];
-const APPV=47;
+const APPV=48;
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 /* ---------- state ---------- */
@@ -518,7 +518,7 @@ function bind(){
   }
   if(v==='holdiit'){$('#hPrev').onclick=()=>{S.ym=shiftYm(S.ym,-1);render()};$('#hNext').onclick=()=>{S.ym=shiftYm(S.ym,1);render()};
     $('#hAdd').onclick=()=>{setKind('hold');location.hash='add'};
-    document.querySelectorAll('[data-hym]').forEach(r=>r.onclick=()=>{const c=document.querySelector('[data-hc="'+r.dataset.hym+'"]');c.hidden=!c.hidden;r.classList.toggle('open',!c.hidden)})}
+    document.querySelectorAll('[data-hym]').forEach(r=>r.onclick=()=>{const c=document.querySelector('[data-hc="'+r.dataset.hym+'"]');c.hidden=!c.hidden;r.classList.toggle('open',!c.hidden);r.querySelector('.pm').textContent=c.hidden?'+':'−'})}
   if(v==='savings'){const gp=$('#goldPx2');if(gp)gp.onchange=e=>{S.settings.gold=+e.target.value||null;persist('meta/settings');render()}}
   if(v==='jobs'){const nj=$('#newJob');if(nj)nj.onclick=()=>newProjectSheet();
     const js=$('#jSearch');if(js)js.oninput=()=>{const q=lc(js.value).trim();$('#jAll').style.display=q?'none':'';
@@ -754,7 +754,7 @@ document.addEventListener('click',ev=>{if(S.view!=='month'||!ev.target.closest)r
   const t=ev.target.closest('.tile,.eq>div');if(!t||t.id==='setCash')return;const l=t.querySelector('.l');if(l)openMonthDetail(l.textContent.trim())});
 
 /* ---------- Holdiit page (bottom tab) ---------- */
-(function(){const st=document.createElement('style');st.textContent='.hcost{padding:2px 4px 10px 12px;border-bottom:1px solid var(--line);border-left:3px solid var(--holdiit)}.hcr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px}.hcr .amt{font-weight:600}[data-hym] .chev{color:var(--muted);font-size:12px;display:inline-block;transition:transform .15s}[data-hym].open .chev{transform:rotate(180deg)}';document.head.appendChild(st)})();
+(function(){const st=document.createElement('style');st.textContent='.hcost{padding:2px 4px 10px 12px;border-bottom:1px solid var(--line);border-left:3px solid var(--holdiit)}.hcr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px}.hcr .amt{font-weight:600}[data-hym] .t{display:flex;align-items:center;gap:10px}.pm{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--holdiit);color:var(--holdiit);display:inline-grid;place-items:center;font:700 17px/1 var(--f-num);flex:none}[data-hym].open .pm{background:var(--holdiit);color:#fff}[data-hym] .m{padding-left:36px}';document.head.appendChild(st)})();
 function viewHoldiit(){
   const [y,m]=S.ym.split('-').map(Number);
   const all=allEntries().filter(isHold);
@@ -769,9 +769,9 @@ function viewHoldiit(){
   '<div class="hero">'+tile('Profit',money(M.net,true),'sales − costs','big '+cls(M.net))+tile('Sales',money(M.inn),'money in','big')+'</div>'+
   '<div class="grid3" style="margin-top:10px">'+tile('Costs',money(M.out),'this month')+tile(String(y),money(Y.net,true),'sales '+money(Y.inn)+' · costs '+money(Y.out),cls(Y.net))+tile('All time',money(T.net,true),'sales '+money(T.inn)+' · costs '+money(T.out),cls(T.net))+'</div>'+
   '<div class="cols"><div><h2>Where the money went</h2><div class="card">'+(top.length?'<div class="bars">'+top.map(([k,v])=>'<div class="b"><span>'+esc(k)+'</span><div class="track"><div class="fill h" style="width:'+Math.max(2,v/mx*100)+'%"></div></div><span class="amt">'+money(v)+'</span></div>').join('')+'</div>':'<div class="empty">No Holdiit costs this month.</div>')+'</div>'+
-  '<h2>By month</h2><div class="card" style="padding:4px 12px">'+(Object.keys(bm).length?'<div class="list">'+Object.keys(bm).sort().reverse().map(k=>{const cs=all.filter(e=>e.t==='out'&&e.d.slice(0,7)===k).sort((a,b)=>a.d<b.d?1:-1);
-    return '<div class="it" data-hym="'+k+'"><div class="t">'+MONTHS[+k.slice(5)-1]+' '+k.slice(0,4)+' <span class="chev">▾</span></div><div class="amt'+(bm[k].i-bm[k].o>=0?' in':'')+'">'+money(bm[k].i-bm[k].o,true)+'</div><div class="m">Sales '+money(bm[k].i)+' · Costs '+money(bm[k].o)+'</div></div>'+
-    '<div class="hcost" data-hc="'+k+'" hidden>'+(cs.length?cs.map(e=>'<div class="hcr"><span>'+esc(nm(e))+' <span class="muted small">· '+fmtD(e.d)+'</span></span><span class="amt">'+money(e.a)+'</span></div>').join(''):'<div class="muted small" style="padding:6px 0">No costs this month.</div>')+'</div>'}).join('')+'</div>':'<div class="empty">No Holdiit entries yet.</div>')+'</div>'+
+  '<h2>By month</h2><div class="card" style="padding:4px 12px">'+(Object.keys(bm).length?'<div class="list">'+Object.keys(bm).sort().reverse().map(k=>{const cs=all.filter(e=>e.d.slice(0,7)===k).sort((a,b)=>a.d<b.d?1:-1);
+    return '<div class="it" data-hym="'+k+'"><div class="t"><span class="pm" aria-hidden="true">+</span>'+MONTHS[+k.slice(5)-1]+' '+k.slice(0,4)+'</div><div class="amt'+(bm[k].i-bm[k].o>=0?' in':'')+'">'+money(bm[k].i-bm[k].o,true)+'</div><div class="m">Sales '+money(bm[k].i)+' · Costs '+money(bm[k].o)+'</div></div>'+
+    '<div class="hcost" data-hc="'+k+'" hidden>'+(cs.length?cs.map(e=>'<div class="hcr"><span>'+esc(nm(e))+' <span class="muted small">· '+fmtD(e.d)+'</span></span><span class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'?'+':'−')+money(e.a)+'</span></div>').join(''):'<div class="muted small" style="padding:6px 0">Nothing this month.</div>')+'</div>'}).join('')+'</div>':'<div class="empty">No Holdiit entries yet.</div>')+'</div>'+
   '</div><div><h2>Entries this month</h2><div class="card" style="padding:4px 12px">'+groupedList(es)+'</div></div></div>';
 }
 
