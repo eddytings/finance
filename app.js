@@ -26,7 +26,7 @@ const H_KW=[['Stock & supplier',['supplier','stock','alibaba','order','bags']],[
 const HOLDIIT_WORDS=['holdiit','bag','bags','supplier'];
 const S_CATS=['Gold','Cash savings','Other savings'];
 const SAVE_WORDS=['gold','ounce','ounces','oz','savings','saving','save','lingot'];
-const APPV=45;
+const APPV=46;
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 /* ---------- state ---------- */
@@ -231,6 +231,7 @@ function render(){
   else if(v==='jobs')app.innerHTML=viewJobs();
   else if(v==='year')app.innerHTML=viewYear();
   else if(v==='savings')app.innerHTML=viewSavings();
+  else if(v==='holdiit')app.innerHTML=viewHoldiit();
   else app.innerHTML=viewMore();
   bind();
 }
@@ -515,6 +516,9 @@ function bind(){
     $('#prevM').onclick=()=>{S.ym=shiftYm(S.ym,-1);render()};$('#pickM').onclick=()=>monthPicker(+S.ym.slice(0,4));$('#nextM').onclick=()=>{S.ym=shiftYm(S.ym,1);render()};
     const ms=$('#mSearch');if(ms)ms.oninput=()=>{const q=lc(ms.value);const es=monthEntries(S.ym,S.wallet).filter(e=>!q||lc(e.n+' '+e.c+' '+(e.p||'')).includes(q)).reverse();$('#mList').innerHTML=groupedList(es);bindRows()};
   }
+  if(v==='holdiit'){$('#hPrev').onclick=()=>{S.ym=shiftYm(S.ym,-1);render()};$('#hNext').onclick=()=>{S.ym=shiftYm(S.ym,1);render()};
+    $('#hAdd').onclick=()=>{setKind('hold');location.hash='add'};
+    document.querySelectorAll('[data-hym]').forEach(r=>r.onclick=()=>{S.ym=r.dataset.hym;render();window.scrollTo(0,0)})}
   if(v==='savings'){const gp=$('#goldPx2');if(gp)gp.onchange=e=>{S.settings.gold=+e.target.value||null;persist('meta/settings');render()}}
   if(v==='jobs'){const nj=$('#newJob');if(nj)nj.onclick=()=>newProjectSheet();
     const js=$('#jSearch');if(js)js.oninput=()=>{const q=lc(js.value).trim();$('#jAll').style.display=q?'none':'';
@@ -644,7 +648,7 @@ function confirmTwice(){const b=$('#signOutBtn');if(b&&!b.dataset.sure){b.datase
 
 /* ---------- wiring ---------- */
 S.wallet='E';
-function route(){if(!session||S.locked)return;const h=(location.hash||'#add').slice(1);setView(['add','month','jobs','savings','year','more'].includes(h)?h:'add')}
+function route(){if(!session||S.locked)return;const h=(location.hash||'#add').slice(1);setView(['add','month','jobs','savings','holdiit','year','more'].includes(h)?h:'add')}
 window.addEventListener('hashchange',route);
 try{S.rows=JSON.parse(localStorage.getItem('em-rows')||'null')}catch(e){}if(!Array.isArray(S.rows)||!S.rows.length)S.rows=[{t:'',c:false}];
 window.addEventListener('online',()=>{setSync();sync()});window.addEventListener('offline',setSync);
@@ -749,8 +753,27 @@ function openMonthDetail(label){
 document.addEventListener('click',ev=>{if(S.view!=='month'||!ev.target.closest)return;
   const t=ev.target.closest('.tile,.eq>div');if(!t||t.id==='setCash')return;const l=t.querySelector('.l');if(l)openMonthDetail(l.textContent.trim())});
 
+/* ---------- Holdiit page (bottom tab) ---------- */
+function viewHoldiit(){
+  const [y,m]=S.ym.split('-').map(Number);
+  const all=allEntries().filter(isHold);
+  const es=all.filter(e=>e.d.slice(0,7)===S.ym).sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0);
+  const M=holdTotals(e=>e.d.slice(0,7)===S.ym),Y=holdTotals(e=>e.d.slice(0,4)===String(y)),T=holdTotals();
+  const g={};for(const e of es)if(e.t==='out'){const k=nm(e).trim()||'Other';g[k]=(g[k]||0)+e.a}
+  const top=Object.entries(g).sort((a,b)=>b[1]-a[1]);const mx=top.length?top[0][1]:1;
+  const bm={};for(const e of all){const k=e.d.slice(0,7);bm[k]=bm[k]||{i:0,o:0};if(e.t==='in')bm[k].i+=e.a;else bm[k].o+=e.a}
+  const cls=v=>v<0?'neg':v>0?'pos':'';
+  return '<div class="phead"><div><h1>Holdiit</h1><p class="lead">Sales, costs and profit.</p></div><button class="btn primary" id="hAdd">+ Add</button></div>'+
+  '<div class="monthbar"><button class="arrow" id="hPrev" aria-label="Previous month">‹</button><h1>'+MONTHS[m-1]+' '+y+'</h1><button class="arrow" id="hNext" aria-label="Next month">›</button></div>'+
+  '<div class="hero">'+tile('Profit',money(M.net,true),'sales − costs','big '+cls(M.net))+tile('Sales',money(M.inn),'money in','big')+'</div>'+
+  '<div class="grid3" style="margin-top:10px">'+tile('Costs',money(M.out),'this month')+tile(String(y),money(Y.net,true),'sales '+money(Y.inn)+' · costs '+money(Y.out),cls(Y.net))+tile('All time',money(T.net,true),'sales '+money(T.inn)+' · costs '+money(T.out),cls(T.net))+'</div>'+
+  '<div class="cols"><div><h2>Where the money went</h2><div class="card">'+(top.length?'<div class="bars">'+top.map(([k,v])=>'<div class="b"><span>'+esc(k)+'</span><div class="track"><div class="fill h" style="width:'+Math.max(2,v/mx*100)+'%"></div></div><span class="amt">'+money(v)+'</span></div>').join('')+'</div>':'<div class="empty">No Holdiit costs this month.</div>')+'</div>'+
+  '<h2>By month</h2><div class="card" style="padding:4px 12px">'+(Object.keys(bm).length?'<div class="list">'+Object.keys(bm).sort().reverse().map(k=>'<div class="it" data-hym="'+k+'"><div class="t">'+MONTHS[+k.slice(5)-1]+' '+k.slice(0,4)+'</div><div class="amt'+(bm[k].i-bm[k].o>=0?' in':'')+'">'+money(bm[k].i-bm[k].o,true)+'</div><div class="m">Sales '+money(bm[k].i)+' · Costs '+money(bm[k].o)+'</div></div>').join('')+'</div>':'<div class="empty">No Holdiit entries yet.</div>')+'</div>'+
+  '</div><div><h2>Entries this month</h2><div class="card" style="padding:4px 12px">'+groupedList(es)+'</div></div></div>';
+}
+
 /* ---------- Holdiit wallet: tap to see everything ---------- */
-const isHold=e=>e.c==='Holdiit'||e.c==='Holdiit sales';
+const isHold=e=>e.c==='Holdiit'||e.c==='Holdiit sales'||e.w==='H';
 function holdTotals(f){let inn=0,out=0;for(const e of allEntries())if(isHold(e)&&(!f||f(e))){if(e.t==='in')inn+=e.a;else out+=e.a}return {inn,out,net:inn-out}}
 function holdCard(){const T=holdTotals();
   return '<button type="button" class="holdcard" id="holdOpen"><span class="hl">Holdiit</span><span class="hm">Sales '+money(T.inn)+' · Costs '+money(T.out)+'</span><span class="hv '+(T.net<0?'neg':'pos')+'">'+money(T.net,true)+' ›</span></button>'}
