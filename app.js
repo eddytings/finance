@@ -26,7 +26,7 @@ const H_KW=[['Stock & supplier',['supplier','stock','alibaba','order','bags']],[
 const HOLDIIT_WORDS=['holdiit','bag','bags','supplier'];
 const S_CATS=['Gold','Cash savings','Other savings'];
 const SAVE_WORDS=['gold','ounce','ounces','oz','savings','saving','save','lingot'];
-const APPV=49;
+const APPV=50;
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 /* ---------- state ---------- */
@@ -752,6 +752,12 @@ function openMonthDetail(label){
 }
 document.addEventListener('click',ev=>{if(S.view!=='month'||!ev.target.closest)return;
   const t=ev.target.closest('.tile,.eq>div');if(!t||t.id==='setCash')return;const l=t.querySelector('.l');if(l)openMonthDetail(l.textContent.trim())});
+
+/* ---------- auto-update: if a newer version is published, reload once to get it ---------- */
+function checkUpdate(){fetch('index.html?u='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{const m=t.match(/app\.js\?v=(\d+)/);if(!m||+m[1]<=APPV)return;
+  let k='fin-upd-'+m[1];try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1')}catch(e){}
+  if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).finally(()=>location.reload());else location.reload()}).catch(()=>{})}
+if(navigator.onLine)setTimeout(checkUpdate,1500);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&navigator.onLine)checkUpdate()});
 
 /* ---------- Holdiit page (bottom tab) ---------- */
 (function(){const st=document.createElement('style');st.textContent='.hcost{padding:0 4px 6px 12px;border-bottom:1px solid var(--line);border-left:3px solid var(--holdiit)}.hcr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px}.hcr .amt{font-weight:600}[data-hym] .t{display:flex;align-items:center;gap:10px}.pm{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--holdiit);color:var(--holdiit);display:inline-grid;place-items:center;font:700 17px/1 var(--f-num);flex:none}[data-hym].open .pm{background:var(--holdiit);color:#fff}[data-hym] .m{padding-left:36px}';document.head.appendChild(st)})();
