@@ -282,7 +282,7 @@ function jobCard(p){
   '<div class="meta"><span>'+fmtD(p.date)+'</span>'+
   '<span>Budget <b>'+(s.hasB?money(p.budget):'—')+'</b></span><span>Cost <b>'+money(s.cost)+'</b></span><span>Received <b>'+money(s.rec)+'</b></span>'+
   (noPrice?'<span class="pill late">Owes you · price not set</span>':unpaid?'<span class="pill late">Not fully paid · owes '+money(s.owed)+'</span>':(s.hasB&&s.rec>0?'<span class="pill in">Paid</span>':''))+(p.ca?'<span class="added">Added '+stamp(p.ca)+'</span>':'')+
-  '</div></div>';
+  '</div>'+(S.view==='jobs'?'<button type="button" class="addcost" data-addcost="'+esc(p.name)+'">+ Add cost</button>':'')+'</div>';
 }
 function pageHead(t,lead,right){return '<div class="phead"><div><h1>'+t+'</h1>'+(lead?'<p class="lead">'+lead+'</p>':'')+'</div>'+(right||'')+'</div>'}
 function monthBar(){const [y,m]=S.ym.split('-').map(Number);return '<p class="lead" style="margin:4px 0 0">'+(S.wallet==='H'?'Holdiit this month: sales, costs and profit.':'Your month: what you earned, what you spent, and what is left.')+'</p>'+'<div class="monthbar"><button class="arrow" id="prevM" aria-label="Previous month">‹</button><h1><button type="button" id="pickM" class="mpick" aria-label="Choose month">'+MONTHS[m-1]+' '+y+' <span>▾</span></button></h1><button class="arrow" id="nextM" aria-label="Next month">›</button></div>'}
@@ -479,6 +479,7 @@ function editProject(name,focusName){
   (p.ca?'<div class="hint" style="margin-top:-4px;margin-bottom:10px">Added '+stamp(p.ca)+'</div>':'')+
   '<div class="form"><label class="full">Name<input id="pN" type="text" value="'+esc(p.name)+'"></label><label>Shoot date<input id="pD" type="date" value="'+(p.date||'')+'"></label><label>Budget ($)<input id="pB" type="number" inputmode="decimal" value="'+(p.budget??'')+'"></label>'+
   '</div>'+
+  '<button type="button" class="btn primary" data-addcost="'+esc(p.name)+'" style="width:100%;margin-top:14px">+ Add cost</button>'+
   '<h2>Money for this job</h2><div class="list">'+(allEntries().filter(e=>lc(e.p)===lc(p.name)).sort((a,b)=>a.d<b.d?-1:1).map(e=>'<div class="it" style="cursor:default"><div class="t">'+esc(nm(e))+' <span class="muted small">'+fmtD(e.d)+'</span></div><div class="amt'+(e.t==='in'?' in':'')+'">'+(e.t==='in'&&e.a>0?'+':'')+money(e.a)+'<button type="button" class="pen" data-pen="'+e.i+'" aria-label="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>'+'</div><div class="m">'+esc(e.c)+'</div></div>').join('')||'<div class="empty">No money tagged yet.</div>')+'</div>'+
   '<div class="row between" style="margin-top:16px"><button class="btn" id="pDel" style="color:var(--bad)">Delete job</button><button class="btn primary" id="pSave">Save</button></div>');
   const fn=()=>{const i=$('#pN');i.focus();i.select()};$('#pTitle').onclick=fn;if(focusName)setTimeout(fn,60);
@@ -487,6 +488,24 @@ function editProject(name,focusName){
     p.date=$('#pD').value||p.date;p.budget=$('#pB').value===''?null:+$('#pB').value;persist('meta/projects');closeSheet();render();toast('Saved')};
   $('#pDel').onclick=()=>{if($('#pDel').dataset.sure){S.projects=S.projects.filter(x=>x!==p);persist('meta/projects');closeSheet();render();toast('Job deleted – its entries stay')}else{$('#pDel').dataset.sure=1;$('#pDel').textContent='Tap again to delete'}};
 }
+// Add a cost straight from a job – no need to type the job name.
+function addCostSheet(name){
+  const p=findProject(name);if(!p)return;let cat=null; // null = guess from the name
+  const guess=t=>{t=lc(t);return CREW.some(k=>hasWord(t,k))?'Team cost':/\brent(al)?\b/.test(t)?'Rental cost':'Extra cost'};
+  openSheet('<div class="row between"><h3>Add cost · '+esc(p.name)+'</h3><button class="x" id="sx" aria-label="Close">×</button></div><div class="form" style="margin-top:12px">'+
+  '<label class="full">What<input id="cN" type="text" placeholder="e.g. Mike, camera rental" autocomplete="off"></label>'+
+  '<label>Amount ($)<input id="cA" type="number" step="0.01" inputmode="decimal"></label><label>Date<input id="cD" type="date" value="'+today()+'"></label>'+
+  '</div><div class="cseg" id="cC">'+E_JOB.map(c=>'<button type="button" data-cc="'+esc(c)+'">'+esc(c.replace(' cost',''))+'</button>').join('')+'</div>'+
+  '<div class="row between" style="margin-top:16px"><button class="btn" id="cBack">Back</button><button class="btn primary" id="cSave">Add cost</button></div>');
+  const paint=()=>{const c=cat||guess($('#cN').value);document.querySelectorAll('[data-cc]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cc===c))};
+  document.querySelectorAll('[data-cc]').forEach(b=>b.onclick=()=>{cat=b.dataset.cc;paint()});
+  $('#cN').oninput=paint;paint();setTimeout(()=>$('#cA').focus(),60);
+  $('#cBack').onclick=()=>editProject(p.name);
+  const save=()=>{const a=+$('#cA').value;if(!a){$('#cA').focus();return}const n=$('#cN').value.trim();
+    addEntry({t:'out',w:'E',c:cat||guess(n),p:p.name,n,a,d:$('#cD').value||today()});render();editProject(p.name);toast('Cost added · '+money(a))};
+  $('#cSave').onclick=save;['#cN','#cA'].forEach(s=>$(s).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();save()}}));
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-addcost]');if(!b)return;e.preventDefault();e.stopPropagation();addCostSheet(b.dataset.addcost)},true);
 // Rename a job everywhere: the job itself, every entry tagged with it, and what the app learned.
 function renameProject(p,nn){const old=lc(p.name);
   for(const e of Object.values(S.entries)){if(e.p&&lc(e.p)===old){e.p=nn;S.out.e[e.i]=1}}
