@@ -35,6 +35,10 @@
   --accent:#7d98ff; --accent-soft:#222b4a; --good:#4fcf8a; --good-soft:#13291d; --bad:#ff7f6e; --bad-soft:#331915; --warn:#f0b84a; --warn-soft:#2e2412;
   --holdiit:#e0b184; --holdiit-soft:#2c2119; --gold:#ffd43b; --gold-soft:#2e2808; --hl:#ffd43b; --hl-ink:#1f1a00; --day:#3a3210; --day-ink:#ffe066; color-scheme:dark;}
 *{box-sizing:border-box}
+/* no double-tap zoom anywhere; scrolling and pinch still work */
+html,body,body *{touch-action:manipulation}
+/* iPhone zooms into fields with text under 16px */
+@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--f-body);-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -223,6 +227,6 @@ svg.chart{width:100%;height:auto;display:block}
 
 <script src="vendor/supabase.js"></script>
 <script src="vendor/xlsx.full.min.js" defer></script>
-<script src="app.js?v=50"></script>
+<script src="app.js?v=53"></script>
 </body>
 </html>
