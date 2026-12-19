@@ -37,6 +37,9 @@
 *{box-sizing:border-box}
 /* no zoom anywhere (double-tap or pinch); scrolling still works */
 html,body,body *{touch-action:pan-x pan-y}
+/* press-and-hold does nothing: no text selection, no link preview. Typing fields keep it so text can be edited and pasted */
+html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+body input,body textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 /* iPhone zooms into fields with text under 16px */
 @media (pointer:coarse){input,select,textarea{font-size:16px!important}}
 html,body{height:100%;margin:0}
@@ -227,6 +230,6 @@ svg.chart{width:100%;height:auto;display:block}
 
 <script src="vendor/supabase.js"></script>
 <script src="vendor/xlsx.full.min.js" defer></script>
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>

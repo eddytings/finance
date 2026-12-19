@@ -26,7 +26,9 @@ const H_KW=[['Stock & supplier',['supplier','stock','alibaba','order','bags']],[
 const HOLDIIT_WORDS=['holdiit','bag','bags','supplier'];
 const S_CATS=['Gold','Cash savings','Other savings'];
 const SAVE_WORDS=['gold','ounce','ounces','oz','savings','saving','save','lingot'];
-const APPV=54;
+const APPV=55;
+// press-and-hold (or right-click) opens no menu or preview, except in typing fields
+['contextmenu','dragstart','selectstart'].forEach(t=>document.addEventListener(t,e=>{const n=e.target,el=n&&n.nodeType===3?n.parentElement:n;if(!(el&&el.closest&&el.closest('input,textarea')))e.preventDefault()}));
 // no zooming: double-tap, pinch (iPhone ignores the viewport setting in Safari), laptop trackpad pinch
 ['dblclick','gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('touchmove',e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault()},{passive:false});
